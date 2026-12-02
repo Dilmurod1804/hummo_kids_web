@@ -184,3 +184,12 @@ GEOFENCE_RADIUS_METERS = env_float('GEOFENCE_RADIUS_METERS', 50.0)
 DEFAULT_MONTHLY_FEE = env_float('DEFAULT_MONTHLY_FEE', 2500000.00)
 DAILY_MEAL_RATE = env_float('DAILY_MEAL_RATE', 25000.00)
 CURRENCY_SYMBOL = os.environ.get('CURRENCY_SYMBOL', "UZS")
+
+# Eskiz.uz SMS API Settings (Managed in .env file)
+ESKIZ_EMAIL = os.environ.get('ESKIZ_EMAIL', '').strip()
+ESKIZ_PASSWORD = os.environ.get('ESKIZ_PASSWORD', '').strip()
+ESKIZ_FROM = os.environ.get('ESKIZ_FROM', '4546').strip()
+ESKIZ_BASE_URL = os.environ.get('ESKIZ_BASE_URL', 'https://notify.eskiz.uz/api').rstrip('/')
+ESKIZ_TOKEN_CACHE_TIMEOUT = int(os.environ.get('ESKIZ_TOKEN_CACHE_TIMEOUT', 60 * 60 * 24 * 25))  # 25 kun
+ESKIZ_TIMEOUT_SECONDS = int(os.environ.get('ESKIZ_TIMEOUT_SECONDS', 15))
+

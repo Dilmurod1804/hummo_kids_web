@@ -3,7 +3,7 @@ from .models import (
     User, KindergartenSettings, Group, Child, ChildAttendance,
     StaffAttendance, MonthlyInvoice, Payment, ChatMessage,
     StaffBonusPenalty, StaffMonthlySalary, AuditLog, TemporaryChild,
-    Expense, AdmissionLead, StaffDocument, StaffRating
+    Expense, AdmissionLead, StaffDocument, StaffRating, SMSLog
 )
 
 @admin.register(User)
@@ -147,5 +147,15 @@ class StaffRatingAdmin(admin.ModelAdmin):
     list_display = ('staff', 'score', 'criteria', 'rated_by', 'date')
     list_filter = ('criteria', 'score', 'date')
     search_fields = ('staff__username', 'staff__first_name', 'staff__last_name', 'comment')
+
+
+@admin.register(SMSLog)
+class SMSLogAdmin(admin.ModelAdmin):
+    list_display = ('created_at', 'phone', 'parent_name', 'child_names', 'month', 'year', 'debt_amount', 'status', 'sent_by')
+    list_filter = ('status', 'month', 'year', 'created_at')
+    search_fields = ('phone', 'parent_name', 'child_names', 'message', 'error_message', 'provider_message_id')
+    readonly_fields = ('created_at', 'response_data')
+    date_hierarchy = 'created_at'
+
 
 

@@ -17,6 +17,21 @@ UZ_WEEKDAYS = {
     6: "Yakshanba",
 }
 
+UZ_MONTHS = {
+    1: "Yanvar",
+    2: "Fevral",
+    3: "Mart",
+    4: "Aprel",
+    5: "May",
+    6: "Iyun",
+    7: "Iyul",
+    8: "Avgust",
+    9: "Sentabr",
+    10: "Oktabr",
+    11: "Noyabr",
+    12: "Dekabr",
+}
+
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib import messages
 from django.contrib.auth import login, logout, authenticate
@@ -33,8 +48,9 @@ from .models import (
     User, KindergartenSettings, Group, Child, ChildAttendance,
     StaffAttendance, MonthlyInvoice, Payment, ChatMessage,
     StaffBonusPenalty, StaffMonthlySalary, AuditLog, TemporaryChild,
-    Expense, AdmissionLead, StaffDocument, StaffRating
+    Expense, AdmissionLead, StaffDocument, StaffRating, SMSLog
 )
+from .eskiz_service import EskizSMSService, normalize_uz_phone
 from .forms import (
     LoginForm, ChildForm, GroupForm, PaymentForm, SettingsForm,
     StaffForm, TeacherReplaceForm, generate_staff_credentials,
@@ -2987,6 +3003,355 @@ def daily_history_api(request):
             'total_days_count': len(results),
         },
         'days': results
+    })
+
+
+def collect_real_debtors_for_sms(month, year):
+    """
+    Tanlangan oy/yil bo'yicha faqat haqiqiy qarzdor bolalarni aniqlaydi va
+    bitta telefon raqamga dublikat SMS ketmasligi uchun ota-ona telefon raqami bo'yicha birlashtiradi.
+
+    Inobatga olinadigan qoidalar:
+      - Faqat faol va arxivlanmagan bolalar (is_active=True, is_archived=False)
+      - Mahalla o'quvchilari (is_mahalla=True) chiqarib tashlanadi
+      - Oldindan ko'p oylik / yillik to'lov bilan shu oy uchun qoplangan bolalar
+        (child.is_exempt_from_billing(month, year) == True) qarzdor hisoblanmaydi;
+        prepaid muddati tugagan oylarda esa haqiqiy qarzdorlik (remaining_debt > 0) bo'lsa kiritiladi.
+      - Faqat remaining_debt > 0 bo'lgan invoyslar olinadi.
+      - Bir ota-onaga tegishli bir nechta bola bo'lsa, telefon raqam normalizatsiya qilinib
+        bitta qabul qiluvchiga birlashtiriladi va jami qarzdorlik yig'indisi hisoblanadi.
+    """
+    invoices = (
+        MonthlyInvoice.objects.filter(
+            child__is_archived=False,
+            child__is_active=True,
+            child__is_mahalla=False,
+            month=month,
+            year=year,
+        )
+        .exclude(status='PAID')
+        .select_related('child', 'child__group')
+        .order_by('child__first_name', 'child__last_name')
+    )
+
+    grouped = {}
+    skipped = []
+    total_debtor_children = 0
+    total_debt_sum = Decimal('0.00')
+
+    for inv in invoices:
+        remaining = inv.remaining_debt
+        if remaining <= Decimal('0.00'):
+            continue
+
+        child = inv.child
+        # Oldindan ko'p oylik/yillik to'lov amalda bo'lsa, qarzdor hisoblanmaydi
+        if child.is_exempt_from_billing(month, year):
+            continue
+
+        total_debtor_children += 1
+        total_debt_sum += remaining
+
+        norm_phone = normalize_uz_phone(child.parent_phone)
+        if not norm_phone:
+            skipped.append({
+                'phone': child.parent_phone or '',
+                'parent_name': child.parent_full_name or '',
+                'child_ids': [child.id],
+                'children': [child.full_name],
+                'children_objs': [child],
+                'debt': remaining,
+                'reason': "Ota-onaning telefon raqami kiritilmagan yoki noto'g'ri formatda",
+            })
+            continue
+
+        if norm_phone not in grouped:
+            grouped[norm_phone] = {
+                'phone': norm_phone,
+                'raw_phone': child.parent_phone or norm_phone,
+                'parent_name': child.parent_full_name or '',
+                'children_objs': [],
+                'child_ids': [],
+                'children': [],
+                'invoice_ids': [],
+                'debt': Decimal('0.00'),
+            }
+
+        entry = grouped[norm_phone]
+        if child.id not in entry['child_ids']:
+            entry['child_ids'].append(child.id)
+            entry['children_objs'].append(child)
+            entry['children'].append(child.full_name)
+        entry['invoice_ids'].append(inv.id)
+        entry['debt'] += remaining
+
+    recipients = list(grouped.values())
+    return {
+        'recipients': recipients,
+        'skipped': skipped,
+        'total_debtor_children': total_debtor_children,
+        'total_debt_sum': total_debt_sum,
+    }
+
+
+def render_debtor_sms_text(template_text, children_names, debt_amount, month_label):
+    """
+    SMS shablonidagi {child}, {debt}, {month} o'zgaruvchilarini xavfsiz almashtiradi.
+    """
+    if isinstance(children_names, (list, tuple)):
+        child_str = ", ".join(str(name) for name in children_names if name)
+    else:
+        child_str = str(children_names or '')
+
+    debt_str = f"{int(round(Decimal(debt_amount))):,}".replace(",", " ")
+    text = str(template_text or '').strip()
+    text = text.replace('{child}', child_str)
+    text = text.replace('{debt}', debt_str)
+    text = text.replace('{month}', str(month_label or ''))
+    return text
+
+
+@login_required
+@finance_access_required
+def debtors_sms_preview_api(request):
+    """
+    Ommaviy SMS yuborish oynasi ochilganda tanlangan oy/yil bo'yicha haqiqiy qarzdorlar
+    statistikasi va namuna xabar ma'lumotlarini qaytaradi.
+    """
+    today = timezone.localtime(timezone.now()).date()
+    try:
+        month = int(request.GET.get('month', today.month))
+        year = int(request.GET.get('year', today.year))
+        if not (1 <= month <= 12):
+            raise ValueError("Invalid month")
+    except (ValueError, TypeError):
+        month = today.month
+        year = today.year
+
+    month_label = f"{UZ_MONTHS.get(month, str(month))} {year}"
+    collected = collect_real_debtors_for_sms(month, year)
+    recipients = collected['recipients']
+    skipped = collected['skipped']
+
+    eskiz = EskizSMSService()
+    sample = None
+    if recipients:
+        first = recipients[0]
+        sample = {
+            'phone': first['phone'],
+            'parent_name': first['parent_name'],
+            'child': ", ".join(first['children']),
+            'debt': f"{int(round(first['debt'])):,}".replace(",", " "),
+            'debt_raw': float(first['debt']),
+            'month': month_label,
+        }
+
+    return JsonResponse({
+        'success': True,
+        'month': month,
+        'year': year,
+        'month_label': month_label,
+        'eskiz_configured': eskiz.is_configured(),
+        'eskiz_from': eskiz.sender_from,
+        'unique_recipients_count': len(recipients),
+        'total_debtor_children': collected['total_debtor_children'],
+        'skipped_count': len(skipped),
+        'total_debt_sum': float(collected['total_debt_sum']),
+        'sample': sample,
+        'recipients_preview': [
+            {
+                'phone': r['phone'],
+                'parent_name': r['parent_name'],
+                'children': r['children'],
+                'debt': float(r['debt']),
+            }
+            for r in recipients[:50]
+        ],
+        'skipped_list': [
+            {
+                'phone': s['phone'],
+                'parent_name': s['parent_name'],
+                'children': s['children'],
+                'debt': float(s['debt']),
+                'reason': s['reason'],
+            }
+            for s in skipped
+        ],
+    })
+
+
+@login_required
+@finance_access_required
+def send_debtors_sms_api(request):
+    """
+    Eskiz.uz SMS API orqali tanlangan oy/yil bo'yicha barcha haqiqiy qarzdorlarning
+    ota-onalariga ommaviy SMS yuboradi va har bir natijani SMSLog da saqlaydi.
+    """
+    if request.method != 'POST':
+        return JsonResponse({'success': False, 'message': "Faqat POST so'rov qabul qilinadi."}, status=405)
+
+    try:
+        data = json.loads(request.body.decode('utf-8') or '{}')
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        return JsonResponse({'success': False, 'message': "Noto'g'ri JSON formati."}, status=400)
+
+    today = timezone.localtime(timezone.now()).date()
+    try:
+        month = int(data.get('month', today.month))
+        year = int(data.get('year', today.year))
+        if not (1 <= month <= 12):
+            raise ValueError("Invalid month")
+    except (ValueError, TypeError):
+        return JsonResponse({'success': False, 'message': "Oy yoki yil noto'g'ri ko'rsatilgan."}, status=400)
+
+    message_template = (data.get('message_template') or data.get('message') or '').strip()
+    if not message_template:
+        return JsonResponse({'success': False, 'message': "Iltimos, SMS matnini kiriting!"}, status=400)
+
+    if len(message_template) > 1000:
+        return JsonResponse({'success': False, 'message': "SMS matni juda uzun (maksimal 1000 ta belgi)."}, status=400)
+
+    eskiz = EskizSMSService()
+    if not eskiz.is_configured():
+        return JsonResponse({
+            'success': False,
+            'message': "Eskiz.uz sozlamalari to'ldirilmagan. .env faylida ESKIZ_EMAIL va ESKIZ_PASSWORD qiymatlarini kiriting."
+        }, status=400)
+
+    month_label = f"{UZ_MONTHS.get(month, str(month))} {year}"
+    collected = collect_real_debtors_for_sms(month, year)
+    recipients = collected['recipients']
+    skipped = collected['skipped']
+
+    if not recipients and not skipped:
+        return JsonResponse({
+            'success': True,
+            'month': month,
+            'year': year,
+            'month_label': month_label,
+            'total_recipients': 0,
+            'total_children': 0,
+            'sent_count': 0,
+            'failed_count': 0,
+            'skipped_count': 0,
+            'message': f"{month_label} uchun haqiqiy qarzdorlar topilmadi.",
+            'results': [],
+        })
+
+    sent_count = 0
+    failed_count = 0
+    skipped_count = 0
+    results = []
+
+    # 1. Telefon raqami noto'g'ri/bo'sh bo'lgan qarzdorlarni logga yozish
+    for s in skipped:
+        skipped_count += 1
+        child_names_str = ", ".join(s['children'])
+        rendered_msg = render_debtor_sms_text(message_template, s['children'], s['debt'], month_label)
+        sms_log = SMSLog.objects.create(
+            phone=s['phone'] or '-',
+            parent_name=s['parent_name'],
+            child_names=child_names_str[:300],
+            month=month,
+            year=year,
+            debt_amount=s['debt'],
+            message=rendered_msg,
+            status='SKIPPED',
+            error_message=s['reason'],
+            sent_by=request.user,
+        )
+        if s.get('children_objs'):
+            sms_log.children.set(s['children_objs'])
+
+        results.append({
+            'phone': s['phone'] or '-',
+            'parent_name': s['parent_name'],
+            'children': s['children'],
+            'debt': float(s['debt']),
+            'message': rendered_msg,
+            'status': 'SKIPPED',
+            'success': False,
+            'eskiz_id': '',
+            'error': s['reason'],
+            'log_id': sms_log.id,
+        })
+
+    # 2. Har bir noyob telefon raqamga bittadan birlashtirilgan SMS yuborish
+    for rec in recipients:
+        child_names_str = ", ".join(rec['children'])
+        rendered_msg = render_debtor_sms_text(message_template, rec['children'], rec['debt'], month_label)
+
+        send_res = eskiz.send_sms(phone=rec['phone'], message=rendered_msg)
+        is_ok = bool(send_res.get('success'))
+        status_code = 'SENT' if is_ok else 'FAILED'
+        if is_ok:
+            sent_count += 1
+        else:
+            failed_count += 1
+
+        sms_log = SMSLog.objects.create(
+            phone=rec['phone'],
+            parent_name=rec['parent_name'],
+            child_names=child_names_str[:300],
+            month=month,
+            year=year,
+            debt_amount=rec['debt'],
+            message=rendered_msg,
+            status=status_code,
+            provider_message_id=send_res.get('eskiz_id') or '',
+            error_message=send_res.get('error') or '',
+            response_data=send_res.get('raw_response'),
+            sent_by=request.user,
+        )
+        if rec.get('children_objs'):
+            sms_log.children.set(rec['children_objs'])
+
+        results.append({
+            'phone': rec['phone'],
+            'parent_name': rec['parent_name'],
+            'children': rec['children'],
+            'debt': float(rec['debt']),
+            'message': rendered_msg,
+            'status': status_code,
+            'success': is_ok,
+            'eskiz_id': send_res.get('eskiz_id') or '',
+            'error': send_res.get('error') or '',
+            'log_id': sms_log.id,
+        })
+
+    # AuditLog ga yozish
+    staff_name = request.user.get_full_name() or request.user.username
+    log_audit(
+        category='PAYMENT',
+        action=f"Ommaviy SMS ({month_label}): {sent_count} ta yuborildi",
+        description=(
+            f"{staff_name} tomonidan {month_label} qarzdorlariga Eskiz.uz orqali ommaviy SMS yuborildi. "
+            f"Jami raqamlar: {len(recipients)}, Yuborildi: {sent_count}, Xatolik: {failed_count}, "
+            f"O'tkazildi (raqam noto'g'ri): {skipped_count}."
+        ),
+        user=request.user,
+        request=request,
+    )
+
+    summary_msg = f"{sent_count} ta qarzdorga SMS yuborildi"
+    if failed_count > 0:
+        summary_msg += f", {failed_count} ta xatolik"
+    if skipped_count > 0:
+        summary_msg += f", {skipped_count} ta raqam noto'g'ri"
+    summary_msg += "."
+
+    return JsonResponse({
+        'success': True,
+        'month': month,
+        'year': year,
+        'month_label': month_label,
+        'total_recipients': len(recipients),
+        'total_children': collected['total_debtor_children'],
+        'sent_count': sent_count,
+        'failed_count': failed_count,
+        'skipped_count': skipped_count,
+        'message': summary_msg,
+        'results': results,
     })
 
 @csrf_exempt

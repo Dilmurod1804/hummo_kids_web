@@ -527,12 +527,37 @@ class Child(models.Model):
                         'valid_until_str': f"{end_m:02d}.{end_y}"
                     }
 
-        if self.is_annual_paid:
-            return {
-                'payment': self.active_annual_payment,
-                'duration_months': 12,
-                'valid_until_str': self.annual_payment_valid_until.strftime('%d.%m.%Y') if self.annual_payment_valid_until else '1 yil'
-            }
+        ap = self.active_annual_payment
+        if ap:
+            if target_idx is not None:
+                if ap.invoice:
+                    a_start = ap.invoice.year * 12 + (ap.invoice.month - 1)
+                    a_dur = max(ap.duration_months or 12, 12)
+                    a_end = a_start + a_dur - 1
+                    if a_start <= target_idx <= a_end:
+                        end_m = (a_end % 12) + 1
+                        end_y = a_end // 12
+                        return {
+                            'payment': ap,
+                            'duration_months': a_dur,
+                            'valid_until_str': f"{end_m:02d}.{end_y}"
+                        }
+                elif ap.paid_at:
+                    from datetime import date as _date
+                    target_date = _date(year, month, 1)
+                    valid_until = self.annual_payment_valid_until
+                    if valid_until and ap.paid_at.date().replace(day=1) <= target_date <= valid_until:
+                        return {
+                            'payment': ap,
+                            'duration_months': 12,
+                            'valid_until_str': valid_until.strftime('%d.%m.%Y')
+                        }
+            else:
+                return {
+                    'payment': ap,
+                    'duration_months': 12,
+                    'valid_until_str': self.annual_payment_valid_until.strftime('%d.%m.%Y') if self.annual_payment_valid_until else '1 yil'
+                }
 
         return None
 
@@ -1178,6 +1203,49 @@ class StaffRating(models.Model):
 
     def __str__(self):
         return f"{self.staff.get_full_name() or self.staff.username} - {self.score} ball ({self.get_criteria_display()})"
+
+
+class SMSLog(models.Model):
+    """
+    Eskiz.uz orqali yuborilgan SMS xabarlar jurnali (log):
+    Har bir ommaviy yoki yakka SMS natijasi, xatolik sababi va qabul qiluvchi ma'lumotlarini saqlaydi.
+    """
+    STATUS_CHOICES = (
+        ('SENT', 'Yuborildi'),
+        ('FAILED', 'Xatolik'),
+        ('SKIPPED', "O'tkazib yuborildi"),
+    )
+
+    phone = models.CharField(max_length=25, db_index=True, verbose_name="Telefon raqam")
+    parent_name = models.CharField(max_length=150, blank=True, null=True, verbose_name="Ota-ona F.I.SH")
+    child_names = models.CharField(max_length=300, blank=True, null=True, verbose_name="Bolalar")
+    children = models.ManyToManyField(Child, blank=True, related_name='sms_logs', verbose_name="Bolalar")
+    month = models.PositiveSmallIntegerField(null=True, blank=True, verbose_name="Hisob oyi")
+    year = models.PositiveIntegerField(null=True, blank=True, verbose_name="Hisob yili")
+    debt_amount = models.DecimalField(max_digits=20, decimal_places=2, default=Decimal('0.00'), verbose_name="Qarzdorlik summasi (UZS)")
+    message = models.TextField(verbose_name="SMS matni")
+    status = models.CharField(max_length=15, choices=STATUS_CHOICES, default='SENT', db_index=True, verbose_name="Holati")
+    provider_message_id = models.CharField(max_length=100, blank=True, null=True, verbose_name="Eskiz SMS ID")
+    error_message = models.TextField(blank=True, null=True, verbose_name="Xatolik sababi")
+    response_data = models.JSONField(blank=True, null=True, verbose_name="API javobi")
+    sent_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='sent_sms_logs',
+        verbose_name="Yuborgan xodim"
+    )
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True, verbose_name="Yuborilgan vaqti")
+
+    class Meta:
+        ordering = ['-created_at']
+        verbose_name = "SMS Yuborish Logi"
+        verbose_name_plural = "SMS Yuborish Loglari"
+
+    def __str__(self):
+        return f"[{self.get_status_display()}] {self.phone} ({self.child_names or '-'}) - {self.created_at.strftime('%Y-%m-%d %H:%M')}"
+
 
 
 

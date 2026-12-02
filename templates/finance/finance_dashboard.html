@@ -36,6 +36,11 @@
             <i data-lucide="file-text" style="width: 16px; height: 16px;"></i>
             <span>PDF Hisobot</span>
         </a>
+        <button type="button" onclick="openBulkDebtorsSmsModal()" id="btnOpenBulkSms" class="btn-glass" style="background: rgba(245, 158, 11, 0.18); border-color: rgba(245, 158, 11, 0.45); color: #fde68a; box-shadow: 0 4px 14px rgba(245, 158, 11, 0.25);">
+            <i data-lucide="message-square-more" style="width: 16px; height: 16px;"></i>
+            <span>Barcha Qarzdorlarga SMS</span>
+            {% if debtors_count %}<span style="background: rgba(245, 158, 11, 0.35); color: #fff; font-size: 10.5px; font-weight: 800; padding: 1px 6px; border-radius: 10px;">{{ debtors_count }}</span>{% endif %}
+        </button>
         <button type="button" onclick="triggerRecalculation()" id="btnRecalculate" class="btn-glass btn-emerald">
             <i data-lucide="calculator" style="width: 16px; height: 16px;"></i>
             <span>Avtomatik Qayta Hisoblash</span>
@@ -1433,6 +1438,144 @@
     </div>
 </div>
 
+<!-- ======================================================== -->
+<!-- BARCHA QARZDORLARGA OMMAVIY SMS MODAL (Eskiz.uz)         -->
+<!-- ======================================================== -->
+<div id="modalBulkDebtorsSMS" class="glass-modal-backdrop" style="display: none; z-index: 9999;">
+    <div class="glass-modal" style="max-width: 720px; width: 95%; max-height: 90vh; display: flex; flex-direction: column; padding: 22px;">
+        <!-- Header -->
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; flex-shrink: 0; padding-bottom: 14px; border-bottom: 1px solid rgba(255, 255, 255, 0.08);">
+            <div style="display: flex; align-items: center; gap: 12px;">
+                <div style="width: 44px; height: 44px; border-radius: 12px; background: linear-gradient(135deg, #f59e0b, #ea580c); display: flex; align-items: center; justify-content: center; color: white; flex-shrink: 0; box-shadow: 0 4px 14px rgba(245, 158, 11, 0.35);">
+                    <i data-lucide="send" style="width: 20px; height: 20px;"></i>
+                </div>
+                <div>
+                    <h3 style="font-family: 'Outfit', sans-serif; font-size: 18px; font-weight: 800; color: white; margin: 0; display: flex; align-items: center; gap: 8px;">
+                        <span>Barcha Qarzdorlarga SMS (Eskiz.uz)</span>
+                        <span id="smsPeriodBadge" class="badge" style="background: rgba(245, 158, 11, 0.2); color: #fde68a; border: 1px solid rgba(245, 158, 11, 0.4); font-size: 11px; padding: 2px 8px;">
+                            {{ month }}/{{ year }}
+                        </span>
+                    </h3>
+                    <p style="font-size: 12px; color: var(--text-muted); margin: 3px 0 0 0;">
+                        Faqat haqiqiy qarzdorligi bor ota-onalarga dublikatsiz ommaviy SMS yuborish
+                    </p>
+                </div>
+            </div>
+            <button type="button" onclick="closeBulkDebtorsSmsModal()" style="background: transparent; border: none; color: var(--text-dim); cursor: pointer; padding: 6px; border-radius: 8px;">
+                <i data-lucide="x" style="width: 22px; height: 22px;"></i>
+            </button>
+        </div>
+
+        <div style="overflow-y: auto; flex: 1; padding-right: 4px;">
+            <!-- Loading State -->
+            <div id="smsPreviewLoading" style="display: none; text-align: center; padding: 28px 16px; color: var(--text-dim);">
+                <div style="width: 28px; height: 28px; margin: 0 auto 10px; border: 3px solid rgba(245, 158, 11, 0.2); border-top-color: #f59e0b; border-radius: 50%; animation: dhSpin 0.8s linear infinite;"></div>
+                <p style="font-size: 12.5px;">Haqiqiy qarzdorlar ro'yxati tekshirilmoqda...</p>
+            </div>
+
+            <!-- Eskiz Not Configured Warning -->
+            <div id="smsConfigWarning" style="display: none; background: rgba(239, 68, 68, 0.14); border: 1px solid rgba(239, 68, 68, 0.4); border-radius: 10px; padding: 12px 14px; margin-bottom: 14px; font-size: 12px; color: #fca5a5;">
+                <strong>⚠️ Diqqat: Eskiz.uz sozlamalari kiritilmagan!</strong><br>
+                SMS yuborish uchun loyiha ildizidagi <code>.env</code> fayliga <code>ESKIZ_EMAIL</code>, <code>ESKIZ_PASSWORD</code> va <code>ESKIZ_FROM</code> qiymatlarini yozib serverni qayta ishga tushiring.
+            </div>
+
+            <!-- Debtors Summary KPIs -->
+            <div id="smsStatsRow" style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 14px;">
+                <div style="background: rgba(245, 158, 11, 0.08); border: 1px solid rgba(245, 158, 11, 0.25); border-radius: 10px; padding: 10px 12px;">
+                    <span style="color: var(--text-dim); font-size: 10.5px; display: block;">Noyob telefon raqamlar:</span>
+                    <strong id="smsUniqueCount" style="color: #fbbf24; font-size: 18px; font-family: 'Outfit', sans-serif;">0 ta</strong>
+                </div>
+                <div style="background: rgba(56, 189, 248, 0.08); border: 1px solid rgba(56, 189, 248, 0.25); border-radius: 10px; padding: 10px 12px;">
+                    <span style="color: var(--text-dim); font-size: 10.5px; display: block;">Qarzdor bolalar soni:</span>
+                    <strong id="smsChildrenCount" style="color: #38bdf8; font-size: 18px; font-family: 'Outfit', sans-serif;">0 nafar</strong>
+                </div>
+                <div style="background: rgba(244, 63, 94, 0.08); border: 1px solid rgba(244, 63, 94, 0.25); border-radius: 10px; padding: 10px 12px;">
+                    <span style="color: var(--text-dim); font-size: 10.5px; display: block;">Jami qarzdorlik:</span>
+                    <strong id="smsTotalDebt" style="color: #fb7185; font-size: 16px; font-family: 'Outfit', sans-serif;">0 UZS</strong>
+                </div>
+            </div>
+
+            <!-- Skipped Warning (Invalid Phones) -->
+            <div id="smsSkippedWarning" style="display: none; background: rgba(251, 191, 36, 0.1); border: 1px solid rgba(251, 191, 36, 0.3); border-radius: 8px; padding: 9px 12px; margin-bottom: 14px; font-size: 11.5px; color: #fde68a;"></div>
+
+            <!-- SMS Form -->
+            <form id="formBulkDebtorsSMS" onsubmit="submitBulkDebtorsSms(event)">
+                {% csrf_token %}
+                <div class="form-group" style="margin-bottom: 12px;">
+                    <label class="form-label" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+                        <span>SMS Xabar Matni *</span>
+                        <span id="smsCharCounter" style="font-size: 11px; color: var(--text-dim);">0 belgi</span>
+                    </label>
+
+                    <!-- Variable Chips -->
+                    <div style="display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-bottom: 8px;">
+                        <span style="font-size: 11px; color: var(--text-dim);">O'zgaruvchilar:</span>
+                        <button type="button" onclick="insertSmsPlaceholder('{child}')" class="btn-glass" style="padding: 3px 9px; font-size: 11px; border-radius: 6px; color: #38bdf8; border-color: rgba(56, 189, 248, 0.35);">+ {child} (Bola ismi)</button>
+                        <button type="button" onclick="insertSmsPlaceholder('{debt}')" class="btn-glass" style="padding: 3px 9px; font-size: 11px; border-radius: 6px; color: #fb7185; border-color: rgba(251, 113, 133, 0.35);">+ {debt} (Qarz summasi)</button>
+                        <button type="button" onclick="insertSmsPlaceholder('{month}')" class="btn-glass" style="padding: 3px 9px; font-size: 11px; border-radius: 6px; color: #c084fc; border-color: rgba(192, 132, 252, 0.35);">+ {month} (Oy/Yil)</button>
+                    </div>
+
+                    <textarea id="bulkSmsMessage" class="glass-input" rows="4" maxlength="1000" required oninput="updateSmsLivePreview()" style="width: 100%; resize: vertical; font-size: 13px; line-height: 1.5;" placeholder="SMS matnini kiriting...">Hurmatli ota-ona! Humo Kids bog'chasida farzandingiz {child} uchun {month} oyi to'lovidan {debt} so'm qarzdorlik mavjud. Iltimos, to'lovni o'z vaqtida amalga oshiring.</textarea>
+                </div>
+
+                <!-- Live Preview Box -->
+                <div id="smsLivePreviewBox" style="background: rgba(15, 23, 42, 0.65); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 10px; padding: 12px 14px; margin-bottom: 16px;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+                        <span style="font-size: 11px; font-weight: 700; color: #94a3b8;">📱 Namuna ko'rinishi:</span>
+                        <span id="smsSamplePhone" style="font-size: 11px; color: #38bdf8; font-weight: 600;"></span>
+                    </div>
+                    <p id="smsLivePreviewText" style="font-size: 12.5px; color: #e2e8f0; margin: 0; white-space: pre-wrap; line-height: 1.45;"></p>
+                </div>
+
+                <!-- Action Buttons -->
+                <div style="display: flex; justify-content: flex-end; gap: 10px; margin-bottom: 6px;">
+                    <button type="button" onclick="closeBulkDebtorsSmsModal()" class="btn-glass btn-secondary">
+                        Bekor qilish
+                    </button>
+                    <button type="submit" id="btnSubmitBulkSms" class="btn-glass" style="background: linear-gradient(135deg, #f59e0b, #ea580c); border-color: rgba(245, 158, 11, 0.6); color: white; font-weight: 700; padding: 9px 18px;">
+                        <i data-lucide="send" style="width: 15px; height: 15px;"></i>
+                        <span id="btnSubmitBulkSmsText">SMS Yuborish</span>
+                    </button>
+                </div>
+            </form>
+
+            <!-- Results Section (shown after sending) -->
+            <div id="smsResultsPanel" style="display: none; margin-top: 16px; padding-top: 16px; border-top: 1px solid rgba(255, 255, 255, 0.1);">
+                <div id="smsResultBanner" style="padding: 12px 14px; border-radius: 10px; margin-bottom: 12px; font-size: 13px; font-weight: 700;"></div>
+
+                <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px;">
+                    <div style="background: rgba(16, 185, 129, 0.1); border: 1px solid rgba(16, 185, 129, 0.3); border-radius: 8px; padding: 8px 10px; text-align: center;">
+                        <div style="font-size: 10px; color: var(--text-dim);">Yuborildi</div>
+                        <strong id="smsResSent" style="font-size: 17px; color: #34d399;">0</strong>
+                    </div>
+                    <div style="background: rgba(244, 63, 94, 0.1); border: 1px solid rgba(244, 63, 94, 0.3); border-radius: 8px; padding: 8px 10px; text-align: center;">
+                        <div style="font-size: 10px; color: var(--text-dim);">Xatolik</div>
+                        <strong id="smsResFailed" style="font-size: 17px; color: #fb7185;">0</strong>
+                    </div>
+                    <div style="background: rgba(251, 191, 36, 0.1); border: 1px solid rgba(251, 191, 36, 0.3); border-radius: 8px; padding: 8px 10px; text-align: center;">
+                        <div style="font-size: 10px; color: var(--text-dim);">O'tkazildi</div>
+                        <strong id="smsResSkipped" style="font-size: 17px; color: #fbbf24;">0</strong>
+                    </div>
+                </div>
+
+                <div style="max-height: 240px; overflow-y: auto; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 8px;">
+                    <table style="width: 100%; border-collapse: collapse; font-size: 11.5px;">
+                        <thead>
+                            <tr style="background: rgba(255, 255, 255, 0.06); border-bottom: 1px solid rgba(255, 255, 255, 0.1);">
+                                <th style="padding: 8px 10px; text-align: left; color: #94a3b8;">Telefon</th>
+                                <th style="padding: 8px 10px; text-align: left; color: #94a3b8;">Bola(lar)</th>
+                                <th style="padding: 8px 10px; text-align: right; color: #94a3b8;">Qarz</th>
+                                <th style="padding: 8px 10px; text-align: center; color: #94a3b8;">Holat / Sabab</th>
+                            </tr>
+                        </thead>
+                        <tbody id="smsResultsTableBody"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
 <style>
 @keyframes dhSpin {
     to { transform: rotate(360deg); }
@@ -2421,6 +2564,272 @@ function toggleDayExpenses(dateStr) {
         detailsEl.style.display = 'none';
         if (arrowEl) arrowEl.style.transform = 'rotate(0deg)';
     }
+}
+
+// ===========================================================
+// BARCHA QARZDORLARGA OMMAVIY SMS (Eskiz.uz Bulk Debtors SMS)
+// ===========================================================
+let smsPreviewState = null;
+
+function getCookieValue(name) {
+    const cookies = document.cookie ? document.cookie.split(';') : [];
+    for (let i = 0; i < cookies.length; i++) {
+        const cookie = cookies[i].trim();
+        if (cookie.startsWith(name + '=')) {
+            return decodeURIComponent(cookie.substring(name.length + 1));
+        }
+    }
+    return '';
+}
+
+function getBulkSmsCsrfToken() {
+    return document.querySelector('#formBulkDebtorsSMS [name=csrfmiddlewaretoken]')?.value ||
+           document.querySelector('[name=csrfmiddlewaretoken]')?.value ||
+           getCookieValue('csrftoken') || '';
+}
+
+function openBulkDebtorsSmsModal() {
+    const modal = document.getElementById('modalBulkDebtorsSMS');
+    if (!modal) return;
+    modal.style.display = 'flex';
+
+    // Oldingi natijalar panelini yashirish
+    const resPanel = document.getElementById('smsResultsPanel');
+    if (resPanel) resPanel.style.display = 'none';
+
+    loadDebtorsSmsPreview();
+    if (typeof lucide !== 'undefined') { lucide.createIcons(); }
+}
+
+function closeBulkDebtorsSmsModal() {
+    const modal = document.getElementById('modalBulkDebtorsSMS');
+    if (modal) modal.style.display = 'none';
+}
+
+document.getElementById('modalBulkDebtorsSMS')?.addEventListener('click', function(e) {
+    if (e.target === this) closeBulkDebtorsSmsModal();
+});
+
+async function loadDebtorsSmsPreview() {
+    const loadingEl = document.getElementById('smsPreviewLoading');
+    const configWarnEl = document.getElementById('smsConfigWarning');
+    const skippedWarnEl = document.getElementById('smsSkippedWarning');
+    const submitBtn = document.getElementById('btnSubmitBulkSms');
+
+    if (loadingEl) loadingEl.style.display = 'block';
+    if (configWarnEl) configWarnEl.style.display = 'none';
+    if (skippedWarnEl) skippedWarnEl.style.display = 'none';
+    if (submitBtn) submitBtn.disabled = true;
+
+    try {
+        const url = "{% url 'debtors_sms_preview_api' %}?month=" + encodeURIComponent(DH_CURRENT_MONTH) + "&year=" + encodeURIComponent(DH_CURRENT_YEAR);
+        const res = await fetch(url);
+        const data = await res.json();
+
+        if (loadingEl) loadingEl.style.display = 'none';
+
+        if (!res.ok || !data.success) {
+            alert("Qarzdorlarni yuklashda xatolik: " + (data.message || res.statusText));
+            return;
+        }
+
+        smsPreviewState = data;
+
+        const badge = document.getElementById('smsPeriodBadge');
+        if (badge) badge.textContent = data.month_label || `${DH_CURRENT_MONTH}/${DH_CURRENT_YEAR}`;
+
+        document.getElementById('smsUniqueCount').textContent = (data.unique_recipients_count || 0) + ' ta';
+        document.getElementById('smsChildrenCount').textContent = (data.total_debtor_children || 0) + ' nafar';
+        document.getElementById('smsTotalDebt').textContent = Number(data.total_debt_sum || 0).toLocaleString('ru-RU') + ' UZS';
+
+        if (configWarnEl) {
+            configWarnEl.style.display = data.eskiz_configured ? 'none' : 'block';
+        }
+
+        if (skippedWarnEl) {
+            if (data.skipped_count > 0) {
+                const names = (data.skipped_list || []).map(s => (s.children || []).join(', ')).join('; ');
+                skippedWarnEl.innerHTML = `⚠️ <strong>${data.skipped_count} ta</strong> qarzdor bolaning telefon raqami kiritilmagan yoki noto'g'ri formatda (${escapeHtml(names)}). Ularga SMS yuborilmaydi.`;
+                skippedWarnEl.style.display = 'block';
+            } else {
+                skippedWarnEl.style.display = 'none';
+            }
+        }
+
+        if (submitBtn) {
+            submitBtn.disabled = (data.unique_recipients_count === 0);
+        }
+
+        updateSmsLivePreview();
+    } catch (err) {
+        if (loadingEl) loadingEl.style.display = 'none';
+        console.error("SMS preview error:", err);
+        alert("Server bilan aloqa xatoligi: " + err.message);
+    }
+}
+
+function insertSmsPlaceholder(token) {
+    const textarea = document.getElementById('bulkSmsMessage');
+    if (!textarea) return;
+    const start = textarea.selectionStart ?? textarea.value.length;
+    const end = textarea.selectionEnd ?? textarea.value.length;
+    const val = textarea.value;
+    textarea.value = val.substring(0, start) + token + val.substring(end);
+    textarea.focus();
+    textarea.setSelectionRange(start + token.length, start + token.length);
+    updateSmsLivePreview();
+}
+
+function updateSmsLivePreview() {
+    const textarea = document.getElementById('bulkSmsMessage');
+    const previewEl = document.getElementById('smsLivePreviewText');
+    const samplePhoneEl = document.getElementById('smsSamplePhone');
+    const counterEl = document.getElementById('smsCharCounter');
+    if (!textarea || !previewEl) return;
+
+    const template = textarea.value || '';
+    const sample = (smsPreviewState && smsPreviewState.sample) ? smsPreviewState.sample : {
+        phone: '998901234567',
+        child: 'Ali Valiyev',
+        debt: '2 500 000',
+        month: (smsPreviewState && smsPreviewState.month_label) ? smsPreviewState.month_label : `${DH_CURRENT_MONTH}/${DH_CURRENT_YEAR}`,
+    };
+
+    const rendered = template
+        .replaceAll('{child}', sample.child)
+        .replaceAll('{debt}', sample.debt)
+        .replaceAll('{month}', sample.month);
+
+    previewEl.textContent = rendered || "Matn kiritilmagan...";
+    if (samplePhoneEl) {
+        samplePhoneEl.textContent = (smsPreviewState && smsPreviewState.sample)
+            ? `Qabul qiluvchi: +${sample.phone}`
+            : 'Namuna (haqiqiy qarzdor topilmadi)';
+    }
+
+    if (counterEl) {
+        const len = rendered.length;
+        const segments = len === 0 ? 0 : (len <= 160 ? 1 : Math.ceil(len / 153));
+        counterEl.textContent = `${len} belgi (~${segments} SMS)`;
+    }
+}
+
+async function submitBulkDebtorsSms(e) {
+    e.preventDefault();
+
+    const textarea = document.getElementById('bulkSmsMessage');
+    const submitBtn = document.getElementById('btnSubmitBulkSms');
+    const submitBtnText = document.getElementById('btnSubmitBulkSmsText');
+    const messageTemplate = (textarea?.value || '').trim();
+
+    if (!messageTemplate) {
+        alert("Iltimos, SMS matnini kiriting!");
+        return;
+    }
+
+    const recipientsCount = smsPreviewState ? (smsPreviewState.unique_recipients_count || 0) : 0;
+    const periodLabel = smsPreviewState ? (smsPreviewState.month_label || `${DH_CURRENT_MONTH}/${DH_CURRENT_YEAR}`) : `${DH_CURRENT_MONTH}/${DH_CURRENT_YEAR}`;
+
+    if (recipientsCount === 0) {
+        alert(`${periodLabel} uchun yuboriladigan haqiqiy qarzdor topilmadi.`);
+        return;
+    }
+
+    const ok = confirm(
+        `${periodLabel} bo'yicha ${recipientsCount} ta noyob ota-ona telefon raqamiga Eskiz.uz orqali ommaviy SMS yuborilsinmi?`
+    );
+    if (!ok) return;
+
+    const prevText = submitBtnText ? submitBtnText.textContent : 'SMS Yuborish';
+    if (submitBtn) submitBtn.disabled = true;
+    if (submitBtnText) submitBtnText.textContent = 'Yuborilmoqda...';
+
+    try {
+        const res = await fetch("{% url 'send_debtors_sms_api' %}", {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRFToken': getBulkSmsCsrfToken(),
+            },
+            body: JSON.stringify({
+                month: DH_CURRENT_MONTH,
+                year: DH_CURRENT_YEAR,
+                message_template: messageTemplate,
+            }),
+        });
+
+        const data = await res.json().catch(() => null);
+
+        if (!res.ok || !data || !data.success) {
+            const errMsg = (data && data.message) ? data.message : `Server xatoligi (${res.status})`;
+            alert("Xatolik: " + errMsg);
+            return;
+        }
+
+        renderSmsSendResults(data);
+    } catch (err) {
+        console.error("Bulk SMS error:", err);
+        alert("Aloqa xatoligi: " + err.message);
+    } finally {
+        if (submitBtn) submitBtn.disabled = false;
+        if (submitBtnText) submitBtnText.textContent = prevText;
+    }
+}
+
+function renderSmsSendResults(data) {
+    const panel = document.getElementById('smsResultsPanel');
+    const banner = document.getElementById('smsResultBanner');
+    const tbody = document.getElementById('smsResultsTableBody');
+    if (!panel || !banner || !tbody) return;
+
+    document.getElementById('smsResSent').textContent = data.sent_count || 0;
+    document.getElementById('smsResFailed').textContent = data.failed_count || 0;
+    document.getElementById('smsResSkipped').textContent = data.skipped_count || 0;
+
+    if ((data.failed_count || 0) === 0 && (data.sent_count || 0) > 0) {
+        banner.style.background = 'rgba(16, 185, 129, 0.15)';
+        banner.style.border = '1px solid rgba(16, 185, 129, 0.4)';
+        banner.style.color = '#6ee7b7';
+        banner.textContent = '✓ ' + (data.message || 'SMS muvaffaqiyatli yuborildi.');
+    } else if ((data.sent_count || 0) > 0) {
+        banner.style.background = 'rgba(245, 158, 11, 0.15)';
+        banner.style.border = '1px solid rgba(245, 158, 11, 0.4)';
+        banner.style.color = '#fde68a';
+        banner.textContent = '⚠️ ' + (data.message || 'SMS qisman yuborildi.');
+    } else {
+        banner.style.background = 'rgba(244, 63, 94, 0.15)';
+        banner.style.border = '1px solid rgba(244, 63, 94, 0.4)';
+        banner.style.color = '#fda4af';
+        banner.textContent = '✕ ' + (data.message || 'SMS yuborilmadi.');
+    }
+
+    tbody.innerHTML = '';
+    (data.results || []).forEach(item => {
+        let statusHtml = '';
+        if (item.status === 'SENT') {
+            statusHtml = '<span class="badge" style="background: rgba(16, 185, 129, 0.2); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.35); font-size: 10px; padding: 2px 7px;">✓ Yuborildi</span>';
+        } else if (item.status === 'SKIPPED') {
+            statusHtml = `<span class="badge" style="background: rgba(251, 191, 36, 0.2); color: #fde68a; border: 1px solid rgba(251, 191, 36, 0.35); font-size: 10px; padding: 2px 7px;">O'tkazildi</span><div style="font-size: 10px; color: #fde68a; margin-top: 2px;">${escapeHtml(item.error)}</div>`;
+        } else {
+            statusHtml = `<span class="badge" style="background: rgba(244, 63, 94, 0.2); color: #fda4af; border: 1px solid rgba(244, 63, 94, 0.35); font-size: 10px; padding: 2px 7px;">✕ Xatolik</span><div style="font-size: 10px; color: #fca5a5; margin-top: 2px;">${escapeHtml(item.error)}</div>`;
+        }
+
+        const phoneDisplay = item.phone && item.phone !== '-' ? ('+' + escapeHtml(item.phone).replace(/^\+/, '')) : '-';
+        const childrenDisplay = escapeHtml((item.children || []).join(', '));
+        const debtDisplay = Number(item.debt || 0).toLocaleString('ru-RU') + ' UZS';
+
+        tbody.insertAdjacentHTML('beforeend', `
+            <tr style="border-bottom: 1px solid rgba(255, 255, 255, 0.05);">
+                <td style="padding: 8px 10px; color: #38bdf8; font-weight: 600; white-space: nowrap;">${phoneDisplay}</td>
+                <td style="padding: 8px 10px; color: #f8fafc;">${childrenDisplay}</td>
+                <td style="padding: 8px 10px; text-align: right; color: #fb7185; font-weight: 600; white-space: nowrap;">${debtDisplay}</td>
+                <td style="padding: 8px 10px; text-align: center;">${statusHtml}</td>
+            </tr>
+        `);
+    });
+
+    panel.style.display = 'block';
+    panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
 
 </script>
