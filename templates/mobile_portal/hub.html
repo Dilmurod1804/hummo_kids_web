@@ -1,0 +1,115 @@
+{% extends 'base.html' %}
+{% block title %}Mobil Ilova Boshqaruvi — Humo Kids{% endblock %}
+
+{% block content %}
+{% include 'mobile_portal/_nav.html' %}
+
+<!-- KPI Cards -->
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 16px; margin-bottom: 24px;">
+    <a href="{% url 'mobile_portal:daily_reports' %}" class="glass-card" style="padding: 18px; text-decoration: none; border-left: 4px solid #38bdf8;">
+        <div style="font-size: 11.5px; color: var(--text-dim);">Bugungi kunlik hisobotlar</div>
+        <div style="font-size: 26px; font-weight: 800; color: #38bdf8; margin-top: 6px; font-family: 'Outfit', sans-serif;">
+            {{ stats.today_reports }} <span style="font-size: 13px; color: var(--text-muted);">/ {{ stats.total_children }} bola</span>
+        </div>
+    </a>
+    <a href="{% url 'mobile_portal:food_menu' %}" class="glass-card" style="padding: 18px; text-decoration: none; border-left: 4px solid #34d399;">
+        <div style="font-size: 11.5px; color: var(--text-dim);">Bugungi taomnoma</div>
+        <div style="font-size: 26px; font-weight: 800; color: #34d399; margin-top: 6px; font-family: 'Outfit', sans-serif;">
+            {{ stats.today_menu }} <span style="font-size: 13px; color: var(--text-muted);">ta taom</span>
+        </div>
+    </a>
+    <a href="{% url 'mobile_portal:activities' %}" class="glass-card" style="padding: 18px; text-decoration: none; border-left: 4px solid #a855f7;">
+        <div style="font-size: 11.5px; color: var(--text-dim);">Bugungi mashg'ulotlar</div>
+        <div style="font-size: 26px; font-weight: 800; color: #c084fc; margin-top: 6px; font-family: 'Outfit', sans-serif;">
+            {{ stats.today_activities }} <span style="font-size: 13px; color: var(--text-muted);">ta dars</span>
+        </div>
+    </a>
+    <a href="{% url 'mobile_portal:moments' %}" class="glass-card" style="padding: 18px; text-decoration: none; border-left: 4px solid #f59e0b;">
+        <div style="font-size: 11.5px; color: var(--text-dim);">Fotogalereya (Lahzalar)</div>
+        <div style="font-size: 26px; font-weight: 800; color: #fbbf24; margin-top: 6px; font-family: 'Outfit', sans-serif;">
+            {{ stats.moments_count }} <span style="font-size: 13px; color: var(--text-muted);">ta rasm</span>
+        </div>
+    </a>
+    <a href="{% url 'mobile_portal:parent_chat' %}" class="glass-card" style="padding: 18px; text-decoration: none; border-left: 4px solid #ec4899;">
+        <div style="font-size: 11.5px; color: var(--text-dim);">O'qilmagan ota-ona xabarlari</div>
+        <div style="font-size: 26px; font-weight: 800; color: #f472b6; margin-top: 6px; font-family: 'Outfit', sans-serif;">
+            {{ stats.unread_parent_msgs }} <span style="font-size: 13px; color: var(--text-muted);">ta</span>
+        </div>
+    </a>
+    <a href="{% url 'mobile_portal:notifications' %}" class="glass-card" style="padding: 18px; text-decoration: none; border-left: 4px solid #6366f1;">
+        <div style="font-size: 11.5px; color: var(--text-dim);">Mobil foydalanuvchilar / Push</div>
+        <div style="font-size: 26px; font-weight: 800; color: #818cf8; margin-top: 6px; font-family: 'Outfit', sans-serif;">
+            {{ stats.mobile_users }} <span style="font-size: 13px; color: var(--text-muted);">({{ stats.push_devices }} push)</span>
+        </div>
+    </a>
+</div>
+
+<!-- Integrations Status -->
+<div class="glass-card" style="padding: 20px; margin-bottom: 20px;">
+    <h3 style="margin: 0 0 14px 0; font-size: 16px; color: white; display: flex; align-items: center; gap: 8px;">
+        <i data-lucide="plug-zap" style="width: 18px; height: 18px; color: #38bdf8;"></i>
+        <span>Tashqi Servislar va Integratsiyalar Holati</span>
+    </h3>
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px;">
+        <div style="padding: 14px; border-radius: 10px; background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); display: flex; justify-content: space-between; align-items: center;">
+            <div>
+                <strong style="color: white; font-size: 13px;">Eskiz.uz SMS / OTP</strong>
+                <div style="font-size: 11px; color: var(--text-dim);">Yuborilgan: {{ stats.sms_sent_count }} ta</div>
+            </div>
+            {% if integrations.eskiz %}
+            <span class="badge" style="background: rgba(16,185,129,0.2); color: #34d399;">Ulangan</span>
+            {% else %}
+            <span class="badge" style="background: rgba(245,158,11,0.2); color: #fbbf24;">.env kiritilmagan</span>
+            {% endif %}
+        </div>
+        <div style="padding: 14px; border-radius: 10px; background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); display: flex; justify-content: space-between; align-items: center;">
+            <div>
+                <strong style="color: white; font-size: 13px;">Firebase FCM Push</strong>
+                <div style="font-size: 11px; color: var(--text-dim);">Tokenli qurilmalar: {{ stats.push_devices }}</div>
+            </div>
+            {% if integrations.fcm %}
+            <span class="badge" style="background: rgba(16,185,129,0.2); color: #34d399;">Ulangan</span>
+            {% else %}
+            <span class="badge" style="background: rgba(245,158,11,0.2); color: #fbbf24;">Sozlanmagan</span>
+            {% endif %}
+        </div>
+        <div style="padding: 14px; border-radius: 10px; background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); display: flex; justify-content: space-between; align-items: center;">
+            <div>
+                <strong style="color: white; font-size: 13px;">Payme Merchant</strong>
+                <div style="font-size: 11px; color: var(--text-dim);">Webhook: /api/v1/payments/webhooks/payme</div>
+            </div>
+            {% if integrations.payme %}
+            <span class="badge" style="background: rgba(16,185,129,0.2); color: #34d399;">Ulangan</span>
+            {% else %}
+            <span class="badge" style="background: rgba(245,158,11,0.2); color: #fbbf24;">Sozlanmagan</span>
+            {% endif %}
+        </div>
+        <div style="padding: 14px; border-radius: 10px; background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); display: flex; justify-content: space-between; align-items: center;">
+            <div>
+                <strong style="color: white; font-size: 13px;">Click Shop API</strong>
+                <div style="font-size: 11px; color: var(--text-dim);">Webhook: /api/v1/payments/webhooks/click/...</div>
+            </div>
+            {% if integrations.click %}
+            <span class="badge" style="background: rgba(16,185,129,0.2); color: #34d399;">Ulangan</span>
+            {% else %}
+            <span class="badge" style="background: rgba(245,158,11,0.2); color: #fbbf24;">Sozlanmagan</span>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<!-- Mobile Auth Info -->
+<div class="glass-card" style="padding: 20px;">
+    <h3 style="margin: 0 0 10px 0; font-size: 15px; color: white;">Ilovaga Kirish Tartibi</h3>
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; font-size: 12.5px; color: var(--text-muted);">
+        <div style="padding: 12px; border-radius: 10px; background: rgba(56,189,248,0.08); border: 1px solid rgba(56,189,248,0.2);">
+            <strong style="color: #38bdf8; display: block; margin-bottom: 4px;">👨‍👩‍👧 Ota-onalar uchun (SMS OTP)</strong>
+            <code>POST /api/v1/auth/send-otp</code> &rarr; <code>POST /api/v1/auth/verify-otp</code>. Bolaning <code>parent_phone</code> raqami bo'yicha avtomatik o'z farzandlariga bog'lanadi.
+        </div>
+        <div style="padding: 12px; border-radius: 10px; background: rgba(168,85,247,0.08); border: 1px solid rgba(168,85,247,0.2);">
+            <strong style="color: #c084fc; display: block; margin-bottom: 4px;">👩‍🏫 Direktor va Tarbiyachilar uchun (Login + Parol)</strong>
+            <code>POST /api/v1/auth/login</code> — saytdagi o'z login (yoki telefon) va parollari orqali kirib, o'z guruhlari va huquqlari doirasida ishlaydi.
+        </div>
+    </div>
+</div>
+{% endblock %}

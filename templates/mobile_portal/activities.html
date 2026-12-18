@@ -1,0 +1,123 @@
+{% extends 'base.html' %}
+{% block title %}Mashg'ulotlar Jadvali — Mobil Ilova{% endblock %}
+
+{% block content %}
+{% include 'mobile_portal/_nav.html' %}
+
+<div style="display: grid; grid-template-columns: 360px 1fr; gap: 20px; align-items: start;">
+    <div class="glass-card" style="padding: 20px;">
+        <h3 style="margin: 0 0 14px 0; font-size: 16px; color: white;">+ Mashg'ulot Qo'shish</h3>
+        <form method="POST" style="display: flex; flex-direction: column; gap: 12px;">
+            {% csrf_token %}
+            <input type="hidden" name="date" value="{{ selected_date|date:'Y-m-d' }}">
+            <input type="hidden" name="group" value="{{ selected_group_id }}">
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+                <div>
+                    <label class="form-label">Vaqti *</label>
+                    <input type="text" name="time" value="10:00" required class="glass-input" style="width: 100%;">
+                </div>
+                <div>
+                    <label class="form-label">Holat</label>
+                    <select name="status" class="glass-select" style="width: 100%;">
+                        <option value="upcoming" style="color: black;">Kutilmoqda</option>
+                        <option value="ongoing" style="color: black;">Davom etmoqda</option>
+                        <option value="completed" style="color: black;">Yakunlangan</option>
+                    </select>
+                </div>
+            </div>
+            <div>
+                <label class="form-label">Mashg'ulot nomi *</label>
+                <input type="text" name="title" required placeholder="Ingliz tili / Rasm chizish" class="glass-input" style="width: 100%;">
+            </div>
+            <div>
+                <label class="form-label">Tavsif</label>
+                <textarea name="description" rows="2" class="glass-input" style="width: 100%;" placeholder="Dars mavzusi..."></textarea>
+            </div>
+            <div>
+                <label class="form-label">Mas'ul tarbiyachi</label>
+                <input type="text" name="teacher_name" value="{{ user.get_full_name|default:user.username }}" class="glass-input" style="width: 100%;">
+            </div>
+            <div>
+                <label class="form-label">Guruh (ixtiyoriy)</label>
+                <select name="act_group" class="glass-select" style="width: 100%;">
+                    <option value="" style="color: black;">Barcha guruhlar</option>
+                    {% for g in groups %}
+                    <option value="{{ g.id }}" style="color: black;">{{ g.name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <button type="submit" class="btn-glass btn-primary" style="justify-content: center;">Jadvalga Qo'shish</button>
+        </form>
+    </div>
+
+    <div class="glass-card" style="padding: 20px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 16px;">
+            <form method="GET" style="display: flex; gap: 10px; flex-wrap: wrap;">
+                <input type="date" name="date" value="{{ selected_date|date:'Y-m-d' }}" class="glass-input" onchange="this.form.submit()">
+                <select name="group" class="glass-select" onchange="this.form.submit()">
+                    <option value="" style="color: black;">Barcha guruhlar</option>
+                    {% for g in groups %}
+                    <option value="{{ g.id }}" {% if selected_group_id == g.id|stringformat:'s' %}selected{% endif %} style="color: black;">{{ g.name }}</option>
+                    {% endfor %}
+                </select>
+            </form>
+            <form method="POST">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="copy_yesterday">
+                <input type="hidden" name="date" value="{{ selected_date|date:'Y-m-d' }}">
+                <button type="submit" class="btn-glass" style="font-size: 12px;">📋 Kechagi jadvalni ko'chirish</button>
+            </form>
+        </div>
+
+        <table class="glass-table" style="width: 100%;">
+            <thead>
+                <tr>
+                    <th>Vaqt</th>
+                    <th>Mashg'ulot</th>
+                    <th>Guruh</th>
+                    <th>Tarbiyachi</th>
+                    <th>Holat</th>
+                    <th style="text-align: right;">Amal</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for item in items %}
+                <tr>
+                    <td><strong style="color: #c084fc;">{{ item.time }}</strong></td>
+                    <td>
+                        <strong style="color: white;">{{ item.title }}</strong>
+                        {% if item.description %}<div style="font-size: 11px; color: var(--text-dim);">{{ item.description }}</div>{% endif %}
+                    </td>
+                    <td>{{ item.group.name|default:"Barcha guruhlar" }}</td>
+                    <td>{{ item.teacher_name|default:"-" }}</td>
+                    <td>
+                        <form method="POST" style="display: inline;">
+                            {% csrf_token %}
+                            <input type="hidden" name="action" value="set_status">
+                            <input type="hidden" name="item_id" value="{{ item.id }}">
+                            <input type="hidden" name="date" value="{{ selected_date|date:'Y-m-d' }}">
+                            <select name="status" class="glass-select" onchange="this.form.submit()" style="padding: 4px 8px; font-size: 11px;">
+                                <option value="upcoming" {% if item.status == 'upcoming' %}selected{% endif %} style="color: black;">Kutilmoqda</option>
+                                <option value="ongoing" {% if item.status == 'ongoing' %}selected{% endif %} style="color: black;">Davom etmoqda</option>
+                                <option value="completed" {% if item.status == 'completed' %}selected{% endif %} style="color: black;">✓ Yakunlangan</option>
+                            </select>
+                        </form>
+                    </td>
+                    <td style="text-align: right;">
+                        <form method="POST" style="display: inline;" onsubmit="return confirm('O\'chirilsinmi?')">
+                            {% csrf_token %}
+                            <input type="hidden" name="action" value="delete">
+                            <input type="hidden" name="item_id" value="{{ item.id }}">
+                            <input type="hidden" name="date" value="{{ selected_date|date:'Y-m-d' }}">
+                            <button type="submit" class="btn-glass" style="padding: 4px 8px; color: #fb7185; font-size: 11px;">O'chirish</button>
+                        </form>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="6" style="text-align: center; color: var(--text-dim); padding: 24px;">Ushbu sana uchun mashg'ulot kiritilmagan.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,112 @@
+{% extends 'base.html' %}
+{% block title %}E'lon va Push Bildirishnomalar — Mobil Ilova{% endblock %}
+
+{% block content %}
+{% include 'mobile_portal/_nav.html' %}
+
+<div style="display: grid; grid-template-columns: 380px 1fr; gap: 20px; align-items: start;">
+    <div class="glass-card" style="padding: 20px;">
+        <h3 style="margin: 0 0 14px 0; font-size: 16px; color: white;">🔔 Bildirishnoma Yuborish</h3>
+        <form method="POST" style="display: flex; flex-direction: column; gap: 12px;">
+            {% csrf_token %}
+            <div>
+                <label class="form-label">Kimga yuboriladi? *</label>
+                <select name="target_type" id="notifTargetType" class="glass-select" style="width: 100%;" onchange="toggleNotifTargets()">
+                    <option value="ALL_PARENTS" style="color: black;">Barcha mobil ota-onalarga ({{ parent_profiles|length }} nafar)</option>
+                    <option value="GROUP" style="color: black;">Muayyan guruh ota-onalariga</option>
+                    <option value="USER" style="color: black;">Bitta foydalanuvchiga</option>
+                </select>
+            </div>
+            <div id="notifGroupWrap" style="display: none;">
+                <label class="form-label">Guruhni tanlang</label>
+                <select name="group_id" class="glass-select" style="width: 100%;">
+                    {% for g in groups %}
+                    <option value="{{ g.id }}" style="color: black;">{{ g.name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div id="notifUserWrap" style="display: none;">
+                <label class="form-label">Ota-onani tanlang</label>
+                <select name="user_id" class="glass-select" style="width: 100%;">
+                    {% for p in parent_profiles %}
+                    <option value="{{ p.user.id }}" style="color: black;">{{ p.user.get_full_name|default:p.user.username }} ({{ p.user.phone_number }})</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div>
+                <label class="form-label">Turi</label>
+                <select name="notification_type" class="glass-select" style="width: 100%;">
+                    <option value="event" style="color: black;">📢 Tadbir / E'lon</option>
+                    <option value="task" style="color: black;">📝 Topshiriq / Vazifa</option>
+                    <option value="payment" style="color: black;">💳 To'lov eslatmasi</option>
+                    <option value="report" style="color: black;">📊 Kunlik hisobot</option>
+                    <option value="health" style="color: black;">🏥 Tibbiy ko'rik / Salomatlik</option>
+                </select>
+            </div>
+            <div>
+                <label class="form-label">Sarlavha *</label>
+                <input type="text" name="title" required placeholder="Kuz bayrami tadbiri" class="glass-input" style="width: 100%;">
+            </div>
+            <div>
+                <label class="form-label">Qisqa izoh (subtitle)</label>
+                <input type="text" name="subtitle" placeholder="Barcha guruhlar uchun" class="glass-input" style="width: 100%;">
+            </div>
+            <div>
+                <label class="form-label">Batafsil matn *</label>
+                <textarea name="description" rows="3" required class="glass-input" style="width: 100%;" placeholder="Xabar tafsilotini yozing..."></textarea>
+            </div>
+            <label style="font-size: 12px; color: var(--text-dim); display: flex; align-items: center; gap: 6px;">
+                <input type="checkbox" name="send_push" checked>
+                Firebase FCM Push ham yuborish
+                {% if not fcm_configured %}<span style="color: #fbbf24;">(FCM sozlanmagan)</span>{% endif %}
+            </label>
+            <button type="submit" class="btn-glass btn-primary" style="justify-content: center;">Yuborish</button>
+        </form>
+    </div>
+
+    <div class="glass-card" style="padding: 20px;">
+        <h3 style="margin: 0 0 14px 0; font-size: 16px; color: white;">So'nggi Yuborilgan Bildirishnomalar</h3>
+        <table class="glass-table" style="width: 100%;">
+            <thead>
+                <tr>
+                    <th>Vaqt</th>
+                    <th>Qabul qiluvchi</th>
+                    <th>Tur</th>
+                    <th>Sarlavha & Matn</th>
+                    <th>Holat</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for n in recent_notifications %}
+                <tr>
+                    <td style="white-space: nowrap; font-size: 11.5px; color: var(--text-dim);">{{ n.created_at|date:"d.m.Y H:i" }}</td>
+                    <td><strong style="color: white;">{{ n.user.get_full_name|default:n.user.username }}</strong></td>
+                    <td><span class="badge" style="background: rgba(168,85,247,0.2); color: #c084fc;">{{ n.get_notification_type_display }}</span></td>
+                    <td>
+                        <strong style="color: white;">{{ n.title }}</strong>
+                        <div style="font-size: 11px; color: var(--text-muted);">{{ n.description|truncatechars:90 }}</div>
+                    </td>
+                    <td>
+                        {% if n.is_unread %}
+                        <span class="badge" style="background: rgba(245,158,11,0.2); color: #fbbf24;">O'qilmagan</span>
+                        {% else %}
+                        <span class="badge" style="background: rgba(16,185,129,0.2); color: #34d399;">O'qildi</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="5" style="text-align: center; padding: 24px; color: var(--text-dim);">Hozircha bildirishnomalar yo'q.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<script>
+function toggleNotifTargets() {
+    var val = document.getElementById('notifTargetType').value;
+    document.getElementById('notifGroupWrap').style.display = (val === 'GROUP') ? 'block' : 'none';
+    document.getElementById('notifUserWrap').style.display = (val === 'USER') ? 'block' : 'none';
+}
+</script>
+{% endblock %}

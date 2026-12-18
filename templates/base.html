@@ -266,6 +266,61 @@
                 </li>
                 {% endif %}
 
+                {% if user.is_director or user.is_manager or user.is_superuser or user.role == 'TEACHER' or user.role == 'ASSISTANT' or user.role == 'COOK' or user.role == 'NURSE' %}
+                <p class="nav-section-title">MOBIL ILOVA BOSHQARUVI</p>
+                <li>
+                    <a href="{% url 'mobile_portal:hub' %}" class="nav-link {% if request.resolver_match.url_name == 'hub' %}active{% endif %}">
+                        <i data-lucide="smartphone" style="width: 18px; height: 18px; color: #38bdf8;"></i>
+                        <span>Ilova Markazi</span>
+                        <span style="margin-left: auto; background: rgba(56, 189, 248, 0.2); color: #38bdf8; font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 8px;">APP</span>
+                    </a>
+                </li>
+                <li>
+                    <a href="{% url 'mobile_portal:daily_reports' %}" class="nav-link {% if request.resolver_match.url_name == 'daily_reports' %}active{% endif %}">
+                        <i data-lucide="clipboard-list" style="width: 18px; height: 18px; color: #60a5fa;"></i>
+                        <span>Kunlik Bola Hisoboti</span>
+                    </a>
+                </li>
+                <li>
+                    <a href="{% url 'mobile_portal:food_menu' %}" class="nav-link {% if request.resolver_match.url_name == 'food_menu' %}active{% endif %}">
+                        <i data-lucide="utensils" style="width: 18px; height: 18px; color: #34d399;"></i>
+                        <span>Kunlik Taomnoma</span>
+                    </a>
+                </li>
+                <li>
+                    <a href="{% url 'mobile_portal:activities' %}" class="nav-link {% if request.resolver_match.url_name == 'activities' %}active{% endif %}">
+                        <i data-lucide="calendar-clock" style="width: 18px; height: 18px; color: #c084fc;"></i>
+                        <span>Mashg'ulotlar Jadvali</span>
+                    </a>
+                </li>
+                <li>
+                    <a href="{% url 'mobile_portal:moments' %}" class="nav-link {% if request.resolver_match.url_name == 'moments' %}active{% endif %}">
+                        <i data-lucide="image" style="width: 18px; height: 18px; color: #fbbf24;"></i>
+                        <span>Fotogalereya (Lahzalar)</span>
+                    </a>
+                </li>
+                <li>
+                    <a href="{% url 'mobile_portal:notifications' %}" class="nav-link {% if request.resolver_match.url_name == 'notifications' %}active{% endif %}">
+                        <i data-lucide="bell-ring" style="width: 18px; height: 18px; color: #818cf8;"></i>
+                        <span>E'lon & Push Yuborish</span>
+                    </a>
+                </li>
+                <li>
+                    <a href="{% url 'mobile_portal:parent_chat' %}" class="nav-link {% if request.resolver_match.url_name == 'parent_chat' %}active{% endif %}">
+                        <i data-lucide="message-circle" style="width: 18px; height: 18px; color: #f472b6;"></i>
+                        <span>Ota-onalar Chati</span>
+                    </a>
+                </li>
+                {% if user.is_director or user.is_manager or user.is_superuser %}
+                <li>
+                    <a href="{% url 'mobile_portal:users_sms' %}" class="nav-link {% if request.resolver_match.url_name == 'users_sms' %}active{% endif %}">
+                        <i data-lucide="shield-check" style="width: 18px; height: 18px; color: #f59e0b;"></i>
+                        <span>Ilova Foydalanuvchilari</span>
+                    </a>
+                </li>
+                {% endif %}
+                {% endif %}
+
                 {% if user.is_director or user.is_superuser %}
                 <p class="nav-section-title">ALOQA & TIZIM</p>
                 <li>

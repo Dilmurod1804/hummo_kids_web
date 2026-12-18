@@ -1,0 +1,82 @@
+{% extends 'base.html' %}
+{% block title %}Fotogalereya (Lahzalar) — Mobil Ilova{% endblock %}
+
+{% block content %}
+{% include 'mobile_portal/_nav.html' %}
+
+<div style="display: grid; grid-template-columns: 350px 1fr; gap: 20px; align-items: start;">
+    <div class="glass-card" style="padding: 20px;">
+        <h3 style="margin: 0 0 14px 0; font-size: 16px; color: white;">+ Yangi Rasm Yuklash</h3>
+        <form method="POST" enctype="multipart/form-data" style="display: flex; flex-direction: column; gap: 12px;">
+            {% csrf_token %}
+            <div>
+                <label class="form-label">Sarlavha *</label>
+                <input type="text" name="title" required placeholder="Kuzgi rasm mashg'uloti" class="glass-input" style="width: 100%;">
+            </div>
+            <div>
+                <label class="form-label">Izoh</label>
+                <textarea name="caption" rows="2" class="glass-input" style="width: 100%;" placeholder="Bolalar juda zavqlanishdi..."></textarea>
+            </div>
+            <div>
+                <label class="form-label">Rasm fayli *</label>
+                <input type="file" name="image" accept="image/*" required class="glass-input" style="width: 100%; padding: 8px;">
+            </div>
+            <div>
+                <label class="form-label">Guruh (butun guruh uchun)</label>
+                <select name="group_id" class="glass-select" style="width: 100%;">
+                    <option value="" style="color: black;">Tanlanmagan</option>
+                    {% for g in groups %}
+                    <option value="{{ g.id }}" style="color: black;">{{ g.name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div>
+                <label class="form-label">Yoki alohida bola uchun</label>
+                <select name="child_id" class="glass-select" style="width: 100%;">
+                    <option value="" style="color: black;">Barcha guruh bolalari</option>
+                    {% for c in children %}
+                    <option value="{{ c.id }}" style="color: black;">{{ c.full_name }} ({{ c.group.name|default:"-" }})</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <label style="font-size: 12px; color: var(--text-dim); display: flex; align-items: center; gap: 6px;">
+                <input type="checkbox" name="notify_parents" checked> Ota-onalarga bildirishnoma yuborish
+            </label>
+            <button type="submit" class="btn-glass btn-primary" style="justify-content: center;">Yuklash</button>
+        </form>
+    </div>
+
+    <div class="glass-card" style="padding: 20px;">
+        <h3 style="margin: 0 0 14px 0; font-size: 16px; color: white;">Yuklangan Lahzalar ({{ moments|length }})</h3>
+        <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 14px;">
+            {% for m in moments %}
+            <div style="background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); border-radius: 12px; overflow: hidden;">
+                {% if m.image %}
+                <img src="{{ m.image.url }}" alt="{{ m.title }}" style="width: 100%; height: 150px; object-fit: cover; display: block;">
+                {% else %}
+                <div style="height: 150px; display: flex; align-items: center; justify-content: center; background: rgba(255,255,255,0.04); color: var(--text-dim);">Rasm yo'q</div>
+                {% endif %}
+                <div style="padding: 10px 12px;">
+                    <strong style="color: white; font-size: 13px; display: block;">{{ m.title }}</strong>
+                    <div style="font-size: 11px; color: #38bdf8; margin-top: 2px;">
+                        {% if m.child %}{{ m.child.full_name }}{% elif m.group %}Guruh: {{ m.group.name }}{% else %}Umumiy{% endif %}
+                    </div>
+                    {% if m.caption %}<p style="font-size: 11px; color: var(--text-muted); margin: 4px 0 0 0;">{{ m.caption|truncatechars:70 }}</p>{% endif %}
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 8px;">
+                        <span style="font-size: 10px; color: var(--text-dim);">{{ m.taken_at|date:"d.m.Y H:i" }}</span>
+                        <form method="POST" onsubmit="return confirm('Rasm o\'chirilsinmi?')">
+                            {% csrf_token %}
+                            <input type="hidden" name="action" value="delete">
+                            <input type="hidden" name="moment_id" value="{{ m.id }}">
+                            <button type="submit" style="background: transparent; border: none; color: #fb7185; font-size: 11px; cursor: pointer;">O'chirish</button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+            {% empty %}
+            <div style="grid-column: 1 / -1; text-align: center; padding: 32px; color: var(--text-dim);">Hozircha fotogalereyada rasmlar yo'q.</div>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+{% endblock %}

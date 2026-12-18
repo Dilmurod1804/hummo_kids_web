@@ -1,4 +1,5 @@
 import os
+from datetime import timedelta
 from pathlib import Path
 from dotenv import load_dotenv
 
@@ -76,16 +77,23 @@ INSTALLED_APPS = [
     
     # Third party apps
     'channels',
+    'corsheaders',
     'rest_framework',
+    'rest_framework_simplejwt',
+    'rest_framework_simplejwt.token_blacklist',
+    'drf_spectacular',
+    'django_filters',
     
     # Local apps
     'kindergarten.apps.KindergartenConfig',
+    'api.apps.ApiConfig',
 ]
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
     'whitenoise.middleware.WhiteNoiseMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
+    'corsheaders.middleware.CorsMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
@@ -192,4 +200,101 @@ ESKIZ_FROM = os.environ.get('ESKIZ_FROM', '4546').strip()
 ESKIZ_BASE_URL = os.environ.get('ESKIZ_BASE_URL', 'https://notify.eskiz.uz/api').rstrip('/')
 ESKIZ_TOKEN_CACHE_TIMEOUT = int(os.environ.get('ESKIZ_TOKEN_CACHE_TIMEOUT', 60 * 60 * 24 * 25))  # 25 kun
 ESKIZ_TIMEOUT_SECONDS = int(os.environ.get('ESKIZ_TIMEOUT_SECONDS', 15))
+
+# ==============================================================================
+# Mobile REST API (DRF, SimpleJWT, Swagger / OpenAPI, CORS)
+# Mavjud web saytga (kindergarten) ta'sir qilmaydi
+# ==============================================================================
+REST_FRAMEWORK = {
+    'DEFAULT_AUTHENTICATION_CLASSES': (
+        'rest_framework_simplejwt.authentication.JWTAuthentication',
+    ),
+    'DEFAULT_PERMISSION_CLASSES': (
+        'rest_framework.permissions.IsAuthenticated',
+    ),
+    'DEFAULT_SCHEMA_CLASS': 'drf_spectacular.openapi.AutoSchema',
+    'DEFAULT_FILTER_BACKENDS': (
+        'django_filters.rest_framework.DjangoFilterBackend',
+        'rest_framework.filters.SearchFilter',
+        'rest_framework.filters.OrderingFilter',
+    ),
+    'DEFAULT_PAGINATION_CLASS': 'api.pagination.OptionalPageNumberPagination',
+    'PAGE_SIZE': 20,
+    'DATETIME_FORMAT': '%Y-%m-%dT%H:%M:%S%z',
+    'DATE_FORMAT': '%Y-%m-%d',
+}
+
+SIMPLE_JWT = {
+    'ACCESS_TOKEN_LIFETIME': timedelta(hours=int(os.environ.get('JWT_ACCESS_TOKEN_HOURS', 24))),
+    'REFRESH_TOKEN_LIFETIME': timedelta(days=int(os.environ.get('JWT_REFRESH_TOKEN_DAYS', 30))),
+    'ROTATE_REFRESH_TOKENS': True,
+    'BLACKLIST_AFTER_ROTATION': True,
+    'UPDATE_LAST_LOGIN': True,
+    'ALGORITHM': 'HS256',
+    'AUTH_HEADER_TYPES': ('Bearer',),
+    'USER_ID_FIELD': 'id',
+    'USER_ID_CLAIM': 'user_id',
+}
+
+SPECTACULAR_SETTINGS = {
+    'TITLE': 'Humo Kids Mobile REST API',
+    'DESCRIPTION': (
+        "Humo Kids bog'cha boshqaruv tizimi va Flutter mobil ilovasi uchun "
+        "yagona REST API (/api/v1/). Eskiz.uz OTP, PIN/Face ID xavfsizlik, "
+        "farzandlar, davomat, moliya, to'lovlar, chat va bildirishnomalar."
+    ),
+    'VERSION': '1.0.0',
+    'SERVE_INCLUDE_SCHEMA': False,
+    'COMPONENT_SPLIT_REQUEST': True,
+    'AUTHENTICATION_WHITELIST': [],
+    'SECURITY': [],
+    'SWAGGER_UI_SETTINGS': {
+        'displayRequestDuration': True,
+    },
+}
+
+CORS_ALLOWED_ORIGINS = env_list('CORS_ALLOWED_ORIGINS', [])
+CORS_ALLOW_ALL_ORIGINS = env_bool('CORS_ALLOW_ALL_ORIGINS', DEBUG or not CORS_ALLOWED_ORIGINS)
+CORS_ALLOW_CREDENTIALS = True
+CORS_ALLOW_HEADERS = [
+    'accept',
+    'accept-encoding',
+    'authorization',
+    'content-type',
+    'dnt',
+    'origin',
+    'user-agent',
+    'x-csrftoken',
+    'x-requested-with',
+    'x-client-platform',
+]
+
+# OTP sozlamalari
+MOBILE_OTP_LENGTH = int(os.environ.get('MOBILE_OTP_LENGTH', 4))
+MOBILE_OTP_TTL_SECONDS = int(os.environ.get('MOBILE_OTP_TTL_SECONDS', 300))       # 5 daqiqa
+MOBILE_OTP_COOLDOWN_SECONDS = int(os.environ.get('MOBILE_OTP_COOLDOWN_SECONDS', 45))  # Flutter timer: 45s
+MOBILE_OTP_MAX_ATTEMPTS = int(os.environ.get('MOBILE_OTP_MAX_ATTEMPTS', 5))
+ESKIZ_OTP_TEMPLATE = os.environ.get(
+    'ESKIZ_OTP_TEMPLATE',
+    "Humo Kids ilovasiga kirish uchun tasdiqlash kodi: {code}. Kodni hech kimga bermang!"
+).strip()
+
+# Firebase Cloud Messaging (FCM Push Bildirishnomalar)
+FIREBASE_CREDENTIALS_FILE = os.environ.get('FIREBASE_CREDENTIALS_FILE', '').strip()
+
+# Payme & Click Onlayn To'lov Shlyuzlari
+PAYME_MERCHANT_ID = os.environ.get('PAYME_MERCHANT_ID', '').strip()
+PAYME_SECRET_KEY = os.environ.get('PAYME_SECRET_KEY', '').strip()
+PAYME_TEST_MODE = env_bool('PAYME_TEST_MODE', DEBUG)
+PAYME_CHECKOUT_URL = os.environ.get(
+    'PAYME_CHECKOUT_URL',
+    'https://test.paycom.uz' if PAYME_TEST_MODE else 'https://checkout.paycom.uz',
+).rstrip('/')
+
+CLICK_MERCHANT_ID = os.environ.get('CLICK_MERCHANT_ID', '').strip()
+CLICK_SERVICE_ID = os.environ.get('CLICK_SERVICE_ID', '').strip()
+CLICK_SECRET_KEY = os.environ.get('CLICK_SECRET_KEY', '').strip()
+CLICK_MERCHANT_USER_ID = os.environ.get('CLICK_MERCHANT_USER_ID', '').strip()
+
+
 

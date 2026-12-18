@@ -1,0 +1,65 @@
+{% extends 'base.html' %}
+{% block title %}Ota-onalar Chati — Mobil Ilova{% endblock %}
+
+{% block content %}
+{% include 'mobile_portal/_nav.html' %}
+
+<div style="display: grid; grid-template-columns: 310px 1fr; gap: 18px; min-height: 540px;">
+    <!-- Rooms List -->
+    <div class="glass-card" style="padding: 14px; overflow-y: auto; max-height: 640px;">
+        <div style="font-size: 12px; font-weight: 700; color: var(--text-dim); margin-bottom: 10px; padding: 0 6px;">
+            SUHBATLAR VA E'LONLAR
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 6px;">
+            {% for r in rooms %}
+            <a href="?room={{ r.id }}" style="display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; border-radius: 10px; text-decoration: none;
+                {% if active_room and active_room.id == r.id %}background: rgba(168,85,247,0.22); border: 1px solid rgba(168,85,247,0.5);{% else %}background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.06);{% endif %}">
+                <div>
+                    <strong style="color: white; font-size: 13px; display: block;">{{ r.name }}</strong>
+                    <span style="font-size: 11px; color: var(--text-dim);">{{ r.subtitle }}</span>
+                </div>
+                {% if r.unread > 0 %}
+                <span class="badge" style="background: #f43f5e; color: white; font-size: 10.5px; padding: 2px 7px;">{{ r.unread }}</span>
+                {% endif %}
+            </a>
+            {% endfor %}
+        </div>
+    </div>
+
+    <!-- Active Chat Window -->
+    <div class="glass-card" style="padding: 18px; display: flex; flex-direction: column; max-height: 640px;">
+        {% if active_room %}
+        <div style="padding-bottom: 12px; border-bottom: 1px solid rgba(255,255,255,0.08); margin-bottom: 14px;">
+            <strong style="color: white; font-size: 16px;">{{ active_room.name }}</strong>
+            <div style="font-size: 11.5px; color: var(--text-dim);">{{ active_room.subtitle }} · Xona ID: <code>{{ active_room.id }}</code></div>
+        </div>
+
+        <div style="flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding-right: 6px; margin-bottom: 14px;">
+            {% for msg in chat_messages %}
+            <div style="max-width: 75%; align-self: {% if msg.sender_id == user.id %}flex-end{% else %}flex-start{% endif %};
+                background: {% if msg.sender_id == user.id %}rgba(168,85,247,0.24){% else %}rgba(255,255,255,0.06){% endif %};
+                border: 1px solid {% if msg.sender_id == user.id %}rgba(168,85,247,0.45){% else %}rgba(255,255,255,0.1){% endif %};
+                padding: 10px 14px; border-radius: 12px;">
+                <div style="font-size: 10.5px; color: #c084fc; font-weight: 700; margin-bottom: 3px;">
+                    {{ msg.sender.get_full_name|default:msg.sender.username }}
+                </div>
+                <div style="color: white; font-size: 13px; white-space: pre-wrap;">{{ msg.message }}</div>
+                <div style="font-size: 10px; color: var(--text-dim); text-align: right; margin-top: 4px;">
+                    {{ msg.created_at|date:"d.m H:i" }}
+                </div>
+            </div>
+            {% empty %}
+            <div style="text-align: center; color: var(--text-dim); margin: auto;">Bu chatda hali xabarlar yo'q. Birinchi xabarni yozing!</div>
+            {% endfor %}
+        </div>
+
+        <form method="POST" style="display: flex; gap: 10px;">
+            {% csrf_token %}
+            <input type="hidden" name="room" value="{{ active_room.id }}">
+            <input type="text" name="message" required placeholder="Ota-onaga xabar yozing..." class="glass-input" style="flex: 1;">
+            <button type="submit" class="btn-glass btn-primary">Yuborish</button>
+        </form>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

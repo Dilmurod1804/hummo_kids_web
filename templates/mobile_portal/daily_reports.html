@@ -1,0 +1,84 @@
+{% extends 'base.html' %}
+{% block title %}Kunlik Bola Hisoboti — Mobil Ilova{% endblock %}
+
+{% block content %}
+{% include 'mobile_portal/_nav.html' %}
+
+<div class="glass-card" style="padding: 16px 20px; margin-bottom: 20px;">
+    <form method="GET" style="display: flex; gap: 14px; align-items: flex-end; flex-wrap: wrap;">
+        <div>
+            <label class="form-label" style="font-size: 11px;">Sana:</label>
+            <input type="date" name="date" value="{{ selected_date|date:'Y-m-d' }}" class="glass-input" onchange="this.form.submit()">
+        </div>
+        <div style="min-width: 220px;">
+            <label class="form-label" style="font-size: 11px;">Guruh:</label>
+            <select name="group" class="glass-select" onchange="this.form.submit()" style="width: 100%;">
+                <option value="">Barcha guruhlar</option>
+                {% for g in groups %}
+                <option value="{{ g.id }}" {% if selected_group_id == g.id|stringformat:'s' %}selected{% endif %} style="color: black;">{{ g.name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+    </form>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 14px;">
+    {% for row in rows %}
+    <div class="glass-card" style="padding: 16px 20px; border-left: 4px solid {% if row.report %}#34d399{% else %}#64748b{% endif %};">
+        <form method="POST" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; align-items: end;">
+            {% csrf_token %}
+            <input type="hidden" name="child_id" value="{{ row.child.id }}">
+            <input type="hidden" name="date" value="{{ selected_date|date:'Y-m-d' }}">
+            <input type="hidden" name="group" value="{{ selected_group_id }}">
+
+            <div>
+                <strong style="color: white; font-size: 14px; display: block;">{{ row.child.full_name }}</strong>
+                <span style="font-size: 11px; color: var(--text-dim);">{{ row.child.group.name|default:"-" }} · {{ row.child.parent_phone }}</span>
+                {% if row.report %}
+                <span class="badge" style="background: rgba(16,185,129,0.2); color: #34d399; font-size: 10px; margin-top: 4px;">✓ Saqlangan</span>
+                {% endif %}
+            </div>
+            <div>
+                <label class="form-label" style="font-size: 10.5px;">Kayfiyat</label>
+                <select name="mood" class="glass-select" style="width: 100%; padding: 7px 10px;">
+                    {% with m=row.report.mood|default:"A'lo" %}
+                    <option value="A'lo" {% if m == "A'lo" %}selected{% endif %} style="color: black;">😊 A'lo</option>
+                    <option value="Yaxshi" {% if m == "Yaxshi" %}selected{% endif %} style="color: black;">🙂 Yaxshi</option>
+                    <option value="O'rtacha" {% if m == "O'rtacha" %}selected{% endif %} style="color: black;">😐 O'rtacha</option>
+                    <option value="Biroz charchagan" {% if m == "Biroz charchagan" %}selected{% endif %} style="color: black;">😴 Biroz charchagan</option>
+                    {% endwith %}
+                </select>
+            </div>
+            <div>
+                <label class="form-label" style="font-size: 10.5px;">Uyqu</label>
+                <input type="text" name="sleep_duration" value="{{ row.report.sleep_duration|default:'2 soat' }}" class="glass-input" style="padding: 7px 10px;">
+            </div>
+            <div>
+                <label class="form-label" style="font-size: 10.5px;">Ovqatlanish</label>
+                <input type="text" name="meals_score" value="{{ row.report.meals_score|default:'100%' }}" class="glass-input" style="padding: 7px 10px;">
+            </div>
+            <div>
+                <label class="form-label" style="font-size: 10.5px;">Mashg'ulotlar</label>
+                <input type="text" name="activities_completed" value="{{ row.report.activities_completed|default:'4 ta' }}" class="glass-input" style="padding: 7px 10px;">
+            </div>
+            <div style="grid-column: span 2;">
+                <label class="form-label" style="font-size: 10.5px;">Tarbiyachi izohi</label>
+                <input type="text" name="teacher_comment" value="{{ row.report.teacher_comment|default:'' }}" placeholder="Bugun faol qatnashdi..." class="glass-input" style="padding: 7px 10px; width: 100%;">
+            </div>
+            <div style="display: flex; flex-direction: column; gap: 6px;">
+                <label style="font-size: 11px; color: var(--text-dim); display: flex; align-items: center; gap: 5px; cursor: pointer;">
+                    <input type="checkbox" name="notify_parent" checked> Ota-onaga xabar
+                </label>
+                <button type="submit" class="btn-glass btn-emerald" style="justify-content: center; padding: 7px 12px; font-size: 12px;">
+                    Saqlash
+                </button>
+            </div>
+        </form>
+    </div>
+    {% empty %}
+    <div class="glass-card" style="padding: 32px; text-align: center; color: var(--text-dim);">
+        Ushbu guruhda faol bolalar topilmadi.
+    </div>
+    {% endfor %}
+</div>
+{% endblock %}

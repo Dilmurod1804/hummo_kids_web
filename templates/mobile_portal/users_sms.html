@@ -1,0 +1,149 @@
+{% extends 'base.html' %}
+{% block title %}Mobil Foydalanuvchilar, SMS va Onlayn To'lovlar — Humo Kids{% endblock %}
+
+{% block content %}
+{% include 'mobile_portal/_nav.html' %}
+
+<!-- Mobile Users Table -->
+<div class="glass-card" style="padding: 20px; margin-bottom: 22px;">
+    <h3 style="margin: 0 0 14px 0; font-size: 16px; color: white;">📱 Mobil Ilova Foydalanuvchilari ({{ profiles|length }})</h3>
+    <div style="overflow-x: auto;">
+        <table class="glass-table" style="width: 100%;">
+            <thead>
+                <tr>
+                    <th>Foydalanuvchi</th>
+                    <th>Telefon / Login</th>
+                    <th>Rol</th>
+                    <th>PIN / Face ID</th>
+                    <th>Push Token</th>
+                    <th>Holat</th>
+                    <th style="text-align: right;">Boshqarish</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for p in profiles %}
+                <tr>
+                    <td><strong style="color: white;">{{ p.user.get_full_name|default:p.user.username }}</strong></td>
+                    <td>{{ p.user.phone_number|default:p.user.username }}</td>
+                    <td><span class="badge" style="background: rgba(56,189,248,0.2); color: #38bdf8;">{{ p.get_mobile_role_display }}</span></td>
+                    <td style="font-size: 11.5px;">
+                        PIN: {% if p.has_pin %}<strong style="color: #34d399;">Bor</strong>{% else %}<span style="color: var(--text-dim);">Yo'q</span>{% endif %}
+                        · Face ID: {% if p.biometric_enabled %}<strong style="color: #34d399;">Ha</strong>{% else %}<span style="color: var(--text-dim);">Yo'q</span>{% endif %}
+                    </td>
+                    <td>
+                        {% if p.push_token %}
+                        <span class="badge" style="background: rgba(16,185,129,0.2); color: #34d399;">✓ {{ p.device_platform|default:"Faol" }}</span>
+                        {% else %}
+                        <span style="color: var(--text-dim); font-size: 11px;">Yo'q</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if p.user.is_active %}
+                        <span class="badge" style="background: rgba(16,185,129,0.2); color: #34d399;">Faol</span>
+                        {% else %}
+                        <span class="badge" style="background: rgba(239,68,68,0.2); color: #fca5a5;">Bloklangan</span>
+                        {% endif %}
+                    </td>
+                    <td style="text-align: right; white-space: nowrap;">
+                        <form method="POST" style="display: inline;">
+                            {% csrf_token %}
+                            <input type="hidden" name="profile_id" value="{{ p.id }}">
+                            <input type="hidden" name="action" value="reset_pin">
+                            <button type="submit" class="btn-glass" style="padding: 4px 8px; font-size: 11px;">PIN tozalash</button>
+                        </form>
+                        {% if not p.user.is_superuser %}
+                        <form method="POST" style="display: inline;">
+                            {% csrf_token %}
+                            <input type="hidden" name="profile_id" value="{{ p.id }}">
+                            <input type="hidden" name="action" value="toggle_active">
+                            <button type="submit" class="btn-glass" style="padding: 4px 8px; font-size: 11px; color: {% if p.user.is_active %}#fb7185{% else %}#34d399{% endif %};">
+                                {% if p.user.is_active %}Bloklash{% else %}Faollashtirish{% endif %}
+                            </button>
+                        </form>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="7" style="text-align: center; padding: 24px; color: var(--text-dim);">Hali mobil ilovaga kirgan foydalanuvchilar yo'q.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Payme / Click Gateway Transactions -->
+<div class="glass-card" style="padding: 20px; margin-bottom: 22px;">
+    <h3 style="margin: 0 0 14px 0; font-size: 16px; color: white;">💳 Payme / Click Onlayn Tranzaksiyalar</h3>
+    <table class="glass-table" style="width: 100%;">
+        <thead>
+            <tr>
+                <th>Vaqt</th>
+                <th>Tizim</th>
+                <th>Bola</th>
+                <th>Summa</th>
+                <th>Tranzaksiya ID</th>
+                <th>Holat</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for tx in gateway_txs %}
+            <tr>
+                <td style="font-size: 11.5px; color: var(--text-dim);">{{ tx.created_at|date:"d.m.Y H:i" }}</td>
+                <td><strong style="color: #38bdf8;">{{ tx.get_provider_display }}</strong></td>
+                <td>{{ tx.invoice.child.full_name }}</td>
+                <td><strong>{{ tx.amount|floatformat:0 }} UZS</strong></td>
+                <td><code>{{ tx.provider_tx_id }}</code></td>
+                <td><span class="badge">{{ tx.get_status_display }}</span></td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="6" style="text-align: center; padding: 18px; color: var(--text-dim);">Hozircha Payme/Click tranzaksiyalari yo'q.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+<!-- SMS & OTP Log -->
+<div class="glass-card" style="padding: 20px;">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; flex-wrap: wrap; gap: 10px;">
+        <h3 style="margin: 0; font-size: 16px; color: white;">✉️ Eskiz.uz SMS & OTP Jurnali</h3>
+        <div style="display: flex; gap: 6px;">
+            <a href="?" class="btn-glass {% if not sms_status %}btn-primary{% endif %}" style="font-size: 11px;">Barchasi</a>
+            <a href="?sms_status=SENT" class="btn-glass {% if sms_status == 'SENT' %}btn-primary{% endif %}" style="font-size: 11px;">Yuborilgan</a>
+            <a href="?sms_status=FAILED" class="btn-glass {% if sms_status == 'FAILED' %}btn-primary{% endif %}" style="font-size: 11px;">Xatoliklar</a>
+        </div>
+    </div>
+    <table class="glass-table" style="width: 100%;">
+        <thead>
+            <tr>
+                <th>Vaqt</th>
+                <th>Telefon</th>
+                <th>Ota-ona / Bola</th>
+                <th>Matn</th>
+                <th>Holat / Sabab</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for log in sms_logs %}
+            <tr>
+                <td style="white-space: nowrap; font-size: 11px; color: var(--text-dim);">{{ log.created_at|date:"d.m.Y H:i" }}</td>
+                <td style="color: #38bdf8; font-weight: 600;">+{{ log.phone }}</td>
+                <td>{{ log.parent_name|default:"-" }} {% if log.child_names %}<div style="font-size: 11px; color: var(--text-dim);">{{ log.child_names }}</div>{% endif %}</td>
+                <td style="font-size: 11.5px; max-width: 340px;">{{ log.message|truncatechars:110 }}</td>
+                <td>
+                    {% if log.status == 'SENT' %}
+                    <span class="badge" style="background: rgba(16,185,129,0.2); color: #34d399;">✓ Yuborildi</span>
+                    {% elif log.status == 'SKIPPED' %}
+                    <span class="badge" style="background: rgba(245,158,11,0.2); color: #fbbf24;">O'tkazildi</span>
+                    {% else %}
+                    <span class="badge" style="background: rgba(239,68,68,0.2); color: #fca5a5;">✕ Xatolik</span>
+                    {% endif %}
+                    {% if log.error_message %}<div style="font-size: 10.5px; color: #fca5a5; margin-top: 2px;">{{ log.error_message|truncatechars:90 }}</div>{% endif %}
+                </td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="5" style="text-align: center; padding: 20px; color: var(--text-dim);">SMS yozuvlari yo'q.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}
